@@ -1,7 +1,9 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 
+#include "rtos_objects.h"
 #include "sensors.h"
 
 static const char *TAG = "app_main";
@@ -11,25 +13,59 @@ static void sensor_task(void *arg)
 {
     (void)arg;
 
-    // Give the DHT22 a brief settle period after power-up
+    // Allow DHT22 to settle after power-up
     vTaskDelay(pdMS_TO_TICKS(1000));
 
     TickType_t last_wake_time = xTaskGetTickCount();
     const TickType_t period = pdMS_TO_TICKS(kSensorPeriodMs);
 
     for (;;) {
+        SensorData sample = {};
+        sample.motionDetected = false;  // Populated by MotionTask in Part IX
+
         Dht22Reading dht = {};
         if (sensors_read_dht22(&dht) == ESP_OK) {
-            ESP_LOGI("SensorTask", "Temperature: %.2f C", dht.temperatureC);
-            ESP_LOGI("SensorTask", "Humidity: %.2f %%", dht.humidityPct);
+            sample.temperature = dht.temperatureC;
+            sample.humidity = dht.humidityPct;
+            sample.dhtValid = true;
         }
 
         LdrReading ldr = {};
         if (sensors_read_ldr(&ldr) == ESP_OK) {
-            ESP_LOGI("SensorTask", "Light: %d %% (raw=%d)", ldr.lightPercent, ldr.raw);
+            sample.lightLevel = ldr.lightPercent;
+            sample.ldrValid = true;
+        }
+
+        if (sample.dhtValid || sample.ldrValid) {
+            if (xQueueSend(g_display_sensor_queue, &sample, 0) != pdPASS) {
+                ESP_LOGW("SensorTask", "Display sensor queue full; dropped sample");
+            }
+        } else {
+            ESP_LOGW("SensorTask", "No valid readings this cycle; nothing queued");
         }
 
         vTaskDelayUntil(&last_wake_time, period);
+    }
+}
+
+static void display_task(void *arg)
+{
+    (void)arg;
+
+    SensorData data = {};
+    for (;;) {
+        // Blocks in the Blocked state until SensorTask sends a sample
+        if (xQueueReceive(g_display_sensor_queue, &data, portMAX_DELAY) == pdPASS) {
+            ESP_LOGI("DisplayTask",
+                     "RX << T=%s%.2f C | RH=%s%.2f %% | Light=%s%d %% | Motion=%s",
+                     data.dhtValid ? "" : "INVALID/",
+                     data.temperature,
+                     data.dhtValid ? "" : "INVALID/",
+                     data.humidity,
+                     data.ldrValid ? "" : "INVALID/",
+                     data.lightLevel,
+                     data.motionDetected ? "YES" : "NO");
+        }
     }
 }
 
@@ -39,7 +75,9 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "System starting.");
 
     ESP_ERROR_CHECK(sensors_init());
+    ESP_ERROR_CHECK(rtos_objects_init());
 
-    BaseType_t ok = xTaskCreate(sensor_task, "SensorTask", 4096, nullptr, 2, nullptr);
-    configASSERT(ok == pdPASS);
+    BaseType_t ok_sensor = xTaskCreate(sensor_task, "SensorTask", 4096, nullptr, 2, nullptr);
+    BaseType_t ok_display = xTaskCreate(display_task, "DisplayTask", 4096, nullptr, 1, nullptr);
+    configASSERT(ok_sensor == pdPASS && ok_display == pdPASS);
 }

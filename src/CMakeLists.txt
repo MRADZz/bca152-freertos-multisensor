@@ -2,6 +2,6 @@
 # without default 'CMakeLists.txt' file.
 
 idf_component_register(
-    SRCS "main.cpp" "sensors.cpp"
+    SRCS "main.cpp" "sensors.cpp" "rtos_objects.cpp"
     INCLUDE_DIRS "." "../include"
 )

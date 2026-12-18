@@ -290,22 +290,60 @@ esp_err_t display_set_enabled(bool enabled)
     return send_cmd(enabled ? 0xAF : 0xAE);
 }
 
-esp_err_t display_show_temperature(float temp_c, bool valid)
+esp_err_t display_show_page(DisplayMode mode, const SensorData &data)
 {
     std::memset(s_framebuffer, 0, sizeof(s_framebuffer));
     draw_text_centered(2, "ROOM MONITOR", 1);
     for (int x = 0; x < kOledWidth; x++) {
         set_pixel(x, 12, true);
     }
-    draw_text_centered(20, "Temperature", 1);
+
+    draw_text_centered(18, displayModeName(mode), 1);
 
     char value_buf[16] = {};
-    if (valid) {
-        std::snprintf(value_buf, sizeof(value_buf), "%.1f C", static_cast<double>(temp_c));
-    } else {
-        std::snprintf(value_buf, sizeof(value_buf), "--.- C");
+    switch (mode) {
+        case DisplayMode::TEMPERATURE:
+            if (data.dhtValid) {
+                std::snprintf(value_buf, sizeof(value_buf), "%.1f C",
+                              static_cast<double>(data.temperature));
+            } else {
+                std::snprintf(value_buf, sizeof(value_buf), "--.- C");
+            }
+            break;
+
+        case DisplayMode::HUMIDITY:
+            if (data.dhtValid) {
+                std::snprintf(value_buf, sizeof(value_buf), "%.1f %%",
+                              static_cast<double>(data.humidity));
+            } else {
+                std::snprintf(value_buf, sizeof(value_buf), "--.- %%");
+            }
+            break;
+
+        case DisplayMode::LIGHT:
+            if (data.ldrValid) {
+                std::snprintf(value_buf, sizeof(value_buf), "%d %%", data.lightLevel);
+            } else {
+                std::snprintf(value_buf, sizeof(value_buf), "-- %%");
+            }
+            break;
+
+        case DisplayMode::MOTION:
+            std::snprintf(value_buf, sizeof(value_buf), "%s",
+                          data.motionDetected ? "DETECTED" : "NONE");
+            break;
+
+        default:
+            std::snprintf(value_buf, sizeof(value_buf), "--");
+            break;
     }
-    draw_text_centered(38, value_buf, 2);
+
+    draw_text_centered(33, value_buf, 2);
+
+    char footer[12] = {};
+    std::snprintf(footer, sizeof(footer), "< %d/4 >", displayModeNumber(mode));
+    draw_text_centered(55, footer, 1);
 
     return display_flush();
 }
+

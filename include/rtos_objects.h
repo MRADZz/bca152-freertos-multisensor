@@ -19,6 +19,7 @@ struct SensorData {
 };
 
 extern QueueHandle_t g_display_sensor_queue;
+extern QueueHandle_t g_alarm_sensor_queue;
 extern QueueHandle_t g_mode_queue;
 extern QueueSetHandle_t g_display_queue_set;
 

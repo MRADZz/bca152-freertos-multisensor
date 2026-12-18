@@ -7,7 +7,8 @@
     { "type": "wokwi-dht22", "id": "dht1", "top": 40, "left": 190, "attrs": { "temperature": "25.4", "humidity": "61.2" } },
     { "type": "wokwi-photoresistor-sensor", "id": "ldr1", "top": 60, "left": -210, "attrs": {} },
     { "type": "board-ssd1306", "id": "oled1", "top": -150, "left": 170, "attrs": { "i2cAddress": "0x3c" } },
-    { "type": "wokwi-ky-040", "id": "enc1", "top": -130, "left": -190, "attrs": {} }
+    { "type": "wokwi-ky-040", "id": "enc1", "top": -130, "left": -190, "attrs": {} },
+    { "type": "wokwi-buzzer", "id": "bz1", "top": 145, "left": 180, "attrs": {} }
   ],
   "connections": [
     [ "esp:TX", "$serialMonitor:RX", "", [] ],
@@ -25,7 +26,9 @@
     [ "enc1:VCC", "esp:3V3", "red", [] ],
     [ "enc1:GND", "esp:GND.1", "black", [] ],
     [ "enc1:CLK", "esp:25", "magenta", [] ],
-    [ "enc1:DT", "esp:26", "violet", [] ]
+    [ "enc1:DT", "esp:26", "violet", [] ],
+    [ "bz1:1", "esp:GND.2", "black", [] ],
+    [ "bz1:2", "esp:14", "red", [] ]
   ],
   "dependencies": {}
 }

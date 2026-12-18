@@ -2,29 +2,34 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-static const char *TAG = "freertos_base";
+#include "sensors.h"
 
-static void task_a(void *arg)
+static const char *TAG = "app_main";
+static constexpr uint32_t kSensorPeriodMs = 2000;
+
+static void sensor_task(void *arg)
 {
     (void)arg;
-    for (;;) {
-        ESP_LOGI(TAG, "Task A running (prio=%u, core=%d)",
-                 (unsigned)uxTaskPriorityGet(NULL),
-                 (int)xPortGetCoreID());
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-}
 
-static void task_b(void *arg)
-{
-    (void)arg;
-    // Offset start so logs alternate cleanly every 500 ms
-    vTaskDelay(pdMS_TO_TICKS(500));
+    // Give the DHT22 a brief settle period after power-up
+    vTaskDelay(pdMS_TO_TICKS(1000));
+
+    TickType_t last_wake_time = xTaskGetTickCount();
+    const TickType_t period = pdMS_TO_TICKS(kSensorPeriodMs);
+
     for (;;) {
-        ESP_LOGI(TAG, "Task B running (prio=%u, core=%d)",
-                 (unsigned)uxTaskPriorityGet(NULL),
-                 (int)xPortGetCoreID());
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        Dht22Reading dht = {};
+        if (sensors_read_dht22(&dht) == ESP_OK) {
+            ESP_LOGI("SensorTask", "Temperature: %.2f C", dht.temperatureC);
+            ESP_LOGI("SensorTask", "Humidity: %.2f %%", dht.humidityPct);
+        }
+
+        LdrReading ldr = {};
+        if (sensors_read_ldr(&ldr) == ESP_OK) {
+            ESP_LOGI("SensorTask", "Light: %d %% (raw=%d)", ldr.lightPercent, ldr.raw);
+        }
+
+        vTaskDelayUntil(&last_wake_time, period);
     }
 }
 
@@ -33,7 +38,8 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "BCA152 FreeRTOS Multisensor");
     ESP_LOGI(TAG, "System starting.");
 
-    BaseType_t ok_a = xTaskCreate(task_a, "TaskA", 4096, NULL, 2, NULL);
-    BaseType_t ok_b = xTaskCreate(task_b, "TaskB", 4096, NULL, 1, NULL);
-    configASSERT(ok_a == pdPASS && ok_b == pdPASS);
+    ESP_ERROR_CHECK(sensors_init());
+
+    BaseType_t ok = xTaskCreate(sensor_task, "SensorTask", 4096, nullptr, 2, nullptr);
+    configASSERT(ok == pdPASS);
 }
